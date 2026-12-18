@@ -4,6 +4,7 @@
 
 import streamlit as st
 
+import page_face
 import page_rules
 import page_text
 
@@ -21,10 +22,12 @@ st.caption(
     "This app never labels anything a lie."
 )
 
-tab1, tab2 = st.tabs(
-    ["Rulebook", "Transcript"]
+tab1, tab2, tab3 = st.tabs(
+    ["Face", "Transcript", "Rulebook"]
 )
 with tab1:
-    page_rules.show()
+    page_face.show()
 with tab2:
     page_text.show()
+with tab3:
+    page_rules.show()
