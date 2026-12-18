@@ -36,6 +36,37 @@ def gaze_off(shapes):
     return max(shapes.get(k, 0) for k in keys)
 
 
+UPPER = [
+    "browInnerUp", "browOuterUpLeft",
+    "browOuterUpRight", "browDownLeft",
+    "browDownRight", "cheekSquintLeft",
+    "cheekSquintRight", "noseSneerLeft",
+    "noseSneerRight", "eyeSquintLeft",
+    "eyeSquintRight", "cheekPuff",
+]
+MOUTH = [
+    "jawOpen", "mouthSmileLeft",
+    "mouthSmileRight", "mouthFunnel",
+    "mouthPucker", "mouthStretchLeft",
+    "mouthStretchRight", "mouthRollLower",
+    "mouthRollUpper", "mouthLowerDownLeft",
+    "mouthLowerDownRight",
+    "mouthUpperUpLeft", "mouthUpperUpRight",
+]
+
+
+def upper_face(shapes):
+    # brows, cheeks, nose, eye squint:
+    # skin a mask can't move well
+    return sum(shapes.get(k, 0)
+               for k in UPPER) / len(UPPER)
+
+
+def mouth_move(shapes):
+    return sum(shapes.get(k, 0)
+               for k in MOUTH) / len(MOUTH)
+
+
 def frame_row(t, shapes, mat):
     if shapes is None:
         return {"t": t, "face": False}
@@ -55,6 +86,14 @@ def frame_row(t, shapes, mat):
             "mouthSmileRight"),
         "brow_up": shapes.get(
             "browInnerUp", 0),
+        # for the mask check
+        "upper": upper_face(shapes),
+        "mouth": mouth_move(shapes),
+        "squint": avg(
+            shapes, "cheekSquintLeft",
+            "cheekSquintRight") + avg(
+            shapes, "eyeSquintLeft",
+            "eyeSquintRight"),
         "yaw": yaw,
         "pitch": pitch,
     }

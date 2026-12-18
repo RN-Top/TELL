@@ -11,6 +11,7 @@ import imageio_ffmpeg
 
 import facemodel as fm
 import facesignals as fs
+import maskcheck as mc
 from hud import Hud
 
 MAX_W = 1280
@@ -71,6 +72,7 @@ def analyze(path, max_secs, tick=None,
         if tick and i % 10 == 0:
             tick(min(i / total, 1.0))
     head_motion(rows, fps)
+    mc.rolling(rows, fps)
     return rows, pts_all, fps, W, H
 
 

@@ -7,6 +7,7 @@ import tempfile
 
 import streamlit as st
 
+import maskcheck as mc
 import videoproc as vp
 
 MAX_SECS = 90
@@ -69,6 +70,7 @@ def run(up, subject, calib):
         "video": video, "rows": rows,
         "base": base, "index": index,
         "calib": calib, "fps": fps,
+        "mask": mc.summary(rows, fps),
     }
 
 
@@ -97,6 +99,8 @@ def show_result(res):
         "measure, not a lie score. Stress, "
         "lighting and camera cuts move it.")
 
+    show_mask(res)
+
     keys = ["blink_rate", "gaze_off",
             "lip_press", "smile", "head_move"]
     pick = st.multiselect(
@@ -111,3 +115,41 @@ def show_result(res):
     with st.expander("Baseline values"):
         st.json({k: round(v, 3) for k, v in
                  res["base"].items()})
+
+
+def show_mask(res):
+    m = res.get("mask")
+    if not m:
+        return
+    st.subheader("Mask check")
+    if m["flag"]:
+        st.warning(m["verdict"])
+    else:
+        st.info(m["verdict"])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Talking time",
+              f"{m['talk_secs']} s")
+    r = m["ratio"]
+    c2.metric("Upper vs mouth motion",
+              "\u2014" if r is None else r)
+    sr = m["smile_reach"]
+    c3.metric("Smile reaches eyes",
+              "\u2014" if sr is None
+              else f"{sr:+.2f}")
+    with st.expander("How the mask check works"):
+        st.markdown(
+            "A mask lets the eyes and lips "
+            "move, but the skin over the "
+            "brows, cheeks and forehead "
+            "stays stiff. While the person "
+            "talks, we compare upper-face "
+            "motion to mouth motion. Under "
+            f"{mc.LOW} is flagged LOW. We also "
+            "check whether smiles squint the "
+            "cheeks and eyes, as real smiles "
+            "do. These cutoffs are first "
+            "guesses, not tested on real "
+            "masks yet. Botox, filler, heavy "
+            "makeup, a very calm speaker or "
+            "blurry TV video can also look "
+            "stiff.")

@@ -10,6 +10,7 @@ import numpy as np
 
 import hudparts as hp
 import hudtext as ht
+import maskcheck as mc
 
 
 def _conns():
@@ -52,7 +53,7 @@ class Hud:
         self.left = (m, S(84), S(250), S(318))
         rw = S(270)
         self.right = (W - m - rw, S(84),
-                      rw, S(392))
+                      rw, S(432))
         bh = S(78)
         self.bottom = (m, H - m - bh,
                        W - 2 * m, bh)
@@ -153,6 +154,8 @@ class Hud:
             ht.put(st, lab, x + S(18),
                    y + S(290) + i * S(32),
                    **cap)
+        ht.put(st, "MASK CHECK", x + S(18),
+               y + S(390), **cap)
 
         x, y, w, h = self.bottom
         ht.put(st, "SUBJECT", x + S(18),
@@ -267,6 +270,14 @@ class Hud:
             hp.bar(fx, x + S(18),
                    y + S(306) + k_i * S(32),
                    w - S(90), S(4), v, hp.CYAN)
+        mv = mc.bar_value(row) if face \
+            else None
+        mcol = hp.CYAN
+        if mv is not None and \
+                row["live"] < mc.LOW:
+            mcol = hp.AMBER
+        hp.bar(fx, x + S(18), y + S(406),
+               w - S(90), S(4), mv or 0, mcol)
 
         x, y, w, h = self.left
         ey = y + S(70)
@@ -354,6 +365,13 @@ class Hud:
                    y + S(300) + k_i * S(32),
                    size=S(12), name=ht.MONO,
                    color=hp.WHITE, anchor="rt")
+        lv = row.get("live") if face else None
+        lab = mc.label(lv)
+        ht.put(out, lab, x + w - S(18),
+               y + S(400), size=S(11),
+               name=ht.BOLD, gap=S(1),
+               color=hp.AMBER if lab == "LOW"
+               else hp.WHITE, anchor="rt")
 
         bx, by, bw, bh = self.bottom
         dur = self.n / self.fps
