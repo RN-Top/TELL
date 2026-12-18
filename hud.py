@@ -31,7 +31,8 @@ def clock(t):
 class Hud:
     def __init__(self, W, H, fps, n,
                  subject, base, index,
-                 calib):
+                 calib, swap=False):
+        self.swap = swap
         self.W, self.H = W, H
         self.fps, self.n = fps, n
         self.subject = subject
@@ -50,10 +51,17 @@ class Hud:
         S, W, H = self.S, self.W, self.H
         m = S(24)
         self.m = m
-        self.left = (m, S(84), S(250), S(318))
-        rw = S(270)
-        self.right = (W - m - rw, S(84),
-                      rw, S(432))
+        lw, rw = S(250), S(270)
+        if self.swap:
+            # face sits on the right, so put
+            # the big gauge on the left
+            self.right = (m, S(84), rw, S(432))
+            self.left = (W - m - lw, S(84),
+                         lw, S(318))
+        else:
+            self.left = (m, S(84), lw, S(318))
+            self.right = (W - m - rw, S(84),
+                          rw, S(432))
         bh = S(78)
         self.bottom = (m, H - m - bh,
                        W - 2 * m, bh)

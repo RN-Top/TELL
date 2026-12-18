@@ -5,24 +5,78 @@
 import os
 import tempfile
 
+import cv2
 import streamlit as st
 
+import facefind as ff
 import maskcheck as mc
 import videoproc as vp
 
 MAX_SECS = 90
 
 
+def save_upload(up):
+    key = f"{up.name}:{up.size}"
+    saved = st.session_state.get("upload")
+    if saved and saved[0] == key:
+        return saved[1]
+    d = tempfile.mkdtemp()
+    src = os.path.join(d, "in_" + up.name)
+    with open(src, "wb") as f:
+        f.write(up.getbuffer())
+    st.session_state["upload"] = (key, src)
+    return src
+
+
+def clip_secs(src):
+    cap, fps, W, H = vp.open_video(src)
+    n = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    cap.release()
+    return min(MAX_SECS, (n or 0) / fps)
+
+
+def choose_face(src):
+    # show a frame with numbered faces and
+    # let the user pick who to track
+    dur = clip_secs(src)
+    sec = st.slider(
+        "Find faces at second", 0.0,
+        max(dur - 0.1, 0.1), min(1.0, dur / 2),
+        step=0.5)
+    img = vp.grab(src, sec)
+    if img is None:
+        st.warning("Couldn't read the video.")
+        return None, False
+    boxes = ff.find_faces(img)
+    st.image(ff.draw_boxes(img, boxes),
+             width="stretch")
+    if not boxes:
+        st.warning(
+            "No face found at this second. "
+            "Slide to a moment where the face "
+            "is clear and facing the camera.")
+        return None, True
+    labels = [f"Face {i + 1}"
+              for i in range(len(boxes))]
+    pick = st.radio("Track which face?",
+                    labels, horizontal=True)
+    return boxes[labels.index(pick)], True
+
+
 def show():
     st.markdown(
         "Upload a short clip (up to "
-        f"{MAX_SECS} s). The app tracks the "
-        "face, measures each signal against "
-        "the person's own first seconds, "
-        "and draws the overlay.")
+        f"{MAX_SECS} s). Pick the face to "
+        "track, then analyze. Each signal "
+        "is measured against the person's "
+        "own first seconds.")
     up = st.file_uploader(
         "Video clip",
         type=["mp4", "mov", "m4v", "webm"])
+    target = None
+    if up:
+        src = save_upload(up)
+        target, ok = choose_face(src)
     c1, c2 = st.columns(2)
     subject = c1.text_input(
         "Subject name", "Subject")
@@ -34,24 +88,21 @@ def show():
 
     if up and st.button("Analyze clip",
                         type="primary"):
-        run(up, subject, calib)
+        run(src, subject, calib, target)
 
     res = st.session_state.get("face_res")
     if res:
         show_result(res)
 
 
-def run(up, subject, calib):
-    d = tempfile.mkdtemp()
-    src = os.path.join(d, "in_" + up.name)
-    with open(src, "wb") as f:
-        f.write(up.getbuffer())
-    out = os.path.join(d, "tell_overlay.mp4")
+def run(src, subject, calib, target):
+    out = os.path.join(
+        os.path.dirname(src), "tell_overlay.mp4")
 
     bar = st.progress(0.0, "Loading face model")
     try:
         rows, pts, fps, W, H = vp.analyze(
-            src, MAX_SECS,
+            src, MAX_SECS, target=target,
             tick=lambda f: bar.progress(
                 f, "Pass 1 of 2: tracking face"))
         base, index = vp.render(
