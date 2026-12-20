@@ -12,7 +12,11 @@ import imageio_ffmpeg
 import facefind as ff
 import facemodel as fm
 import facesignals as fs
+import handmodel as hm
+import handsignals as hs_
+import hudclean as hc
 import maskcheck as mc
+import waveform as wf
 from hud import Hud
 
 MAX_W = 1280
@@ -134,15 +138,18 @@ def pick_start(img, target):
 
 
 def analyze(path, max_secs, tick=None,
-            tracker=None, target=None):
+            tracker=None, target=None,
+            hands=True, hand_tracker=None):
     cap, fps, W, H = open_video(path)
     total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
     cap.release()
     total = min(total or 1, max_secs * fps)
     if tracker is None:
         tracker = fm.make_tracker()
+    if hands and hand_tracker is None:
+        hand_tracker = hm.make_hands()
     blinks = fs.Blinks()
-    rows, pts_all = [], []
+    rows, pts_all, hands_all = [], [], []
     fol = None
     for i, t, img in frames(path, max_secs):
         pts = shapes = mat = None
@@ -169,13 +176,22 @@ def analyze(path, max_secs, tick=None,
         if row["face"]:
             row["blink_rate"] = blinks.update(
                 t, row["eyes_closed"])
+        hs = []
+        if hands:
+            rgb = cv2.cvtColor(
+                img, cv2.COLOR_BGR2RGB)
+            hs = hm.track_hands(
+                hand_tracker, rgb, int(t * 1000))
         rows.append(row)
         pts_all.append(pts)
+        hands_all.append(hs)
         if tick and i % 10 == 0:
             tick(min(i / total, 1.0))
     head_motion(rows, fps)
     mc.rolling(rows, fps)
-    return rows, pts_all, fps, W, H
+    hs_.add_motion(rows, hands_all, pts_all,
+                   fps)
+    return rows, pts_all, fps, W, H, hands_all
 
 
 def head_motion(rows, fps):
@@ -216,14 +232,28 @@ def face_on_right(pts_all, W):
 
 def render(path, out_path, rows, pts_all,
            fps, W, H, subject, calib,
-           max_secs, tick=None):
+           max_secs, tick=None, style="clean",
+           hands_all=None, asker="",
+           segs=None, qs=None):
     base, index = score(rows, calib)
-    hud = Hud(W, H, fps, len(rows),
-              subject, base, index, calib,
-              swap=face_on_right(pts_all, W))
+    n = len(rows)
+    hands_all = hands_all or [[]] * n
+    if style == "clean":
+        env = wf.envelope(path, n / fps,
+                          hc.WAVE[2] // 3)
+        hud = hc.CleanHud(
+            W, H, fps, n, subject, asker,
+            base, index, calib, rows, pts_all,
+            segs or [], qs or [], env)
+        size = (hc.OW, hc.OH)
+    else:
+        hud = Hud(W, H, fps, n,
+                  subject, base, index, calib,
+                  swap=face_on_right(pts_all, W))
+        size = (W, H)
     tmp = out_path + ".video.mp4"
     gen = imageio_ffmpeg.write_frames(
-        tmp, (W, H), fps=fps,
+        tmp, size, fps=fps,
         codec="libx264",
         pix_fmt_in="bgr24",
         pix_fmt_out="yuv420p",
@@ -231,12 +261,16 @@ def render(path, out_path, rows, pts_all,
         output_params=["-preset", "veryfast",
                        "-crf", "20"])
     gen.send(None)
-    n = len(rows)
     for i, t, img in frames(path, max_secs):
         if i >= n:
             break
-        out = hud.draw(img, i, t, rows[i],
-                       pts_all[i])
+        if style == "clean":
+            out = hud.draw(img, i, t, rows[i],
+                           pts_all[i],
+                           hands_all[i])
+        else:
+            out = hud.draw(img, i, t, rows[i],
+                           pts_all[i])
         gen.send(out.tobytes())
         if tick and i % 10 == 0:
             tick(min(i / n, 1.0))

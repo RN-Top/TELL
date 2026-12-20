@@ -6,3 +6,4 @@ imageio-ffmpeg
 numpy
 pillow
 matplotlib
+faster-whisper

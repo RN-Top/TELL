@@ -8,6 +8,7 @@ import tempfile
 import cv2
 import streamlit as st
 
+import captions as cp
 import facefind as ff
 import maskcheck as mc
 import videoproc as vp
@@ -80,34 +81,95 @@ def show():
     c1, c2 = st.columns(2)
     subject = c1.text_input(
         "Subject name", "Subject")
-    calib = c2.slider(
+    asker = c2.text_input(
+        "Interviewer (optional)", "")
+    c3, c4 = st.columns(2)
+    calib = c3.slider(
         "Baseline seconds", 4, 20, 8,
         help="The first seconds set what "
         "is normal for this person. Pick "
         "a calm stretch if you can.")
+    style = c4.radio(
+        "Look", ["Clean panels", "Neon HUD"],
+        horizontal=True)
+    hands = st.checkbox("Track hands", True)
+    capmode = st.radio(
+        "Captions",
+        ["Auto (speech to text)",
+         "Upload .srt or .vtt", "None"],
+        horizontal=True)
+    subfile = None
+    if capmode.startswith("Upload"):
+        subfile = st.file_uploader(
+            "Caption file", type=["srt", "vtt"])
+    qtext = st.text_area(
+        "Questions (optional)",
+        placeholder="One per line, like:\n"
+        "3.5 | What was the extent of your "
+        "relationship?",
+        help="Leave empty to use questions "
+        "found in the captions (lines with "
+        "a question mark).")
 
     if up and st.button("Analyze clip",
                         type="primary"):
-        run(src, subject, calib, target)
+        opts = {
+            "asker": asker, "hands": hands,
+            "style": "clean" if style.startswith(
+                "Clean") else "neon",
+            "capmode": capmode,
+            "subs": subfile.read().decode(
+                "utf-8", "ignore")
+            if subfile else "",
+            "qtext": qtext,
+        }
+        run(src, subject, calib, target, opts)
 
     res = st.session_state.get("face_res")
     if res:
         show_result(res)
 
 
-def run(src, subject, calib, target):
+def get_captions(src, opts):
+    mode = opts["capmode"]
+    if mode.startswith("Upload"):
+        return cp.parse_subs(opts["subs"])
+    if mode.startswith("Auto"):
+        try:
+            with st.spinner(
+                    "Writing captions from the "
+                    "audio (first run downloads "
+                    "the speech model)..."):
+                return cp.transcribe(
+                    src, MAX_SECS)
+        except Exception as e:
+            st.warning(
+                f"Captions skipped: {e}")
+    return []
+
+
+def run(src, subject, calib, target, opts):
     out = os.path.join(
         os.path.dirname(src), "tell_overlay.mp4")
+    segs = get_captions(src, opts)
+    qs = cp.parse_questions(opts["qtext"]) \
+        or cp.auto_questions(segs)
 
-    bar = st.progress(0.0, "Loading face model")
+    bar = st.progress(0.0, "Loading models")
     try:
-        rows, pts, fps, W, H = vp.analyze(
-            src, MAX_SECS, target=target,
-            tick=lambda f: bar.progress(
-                f, "Pass 1 of 2: tracking face"))
+        rows, pts, fps, W, H, hands = \
+            vp.analyze(
+                src, MAX_SECS, target=target,
+                hands=opts["hands"],
+                tick=lambda f: bar.progress(
+                    f, "Pass 1 of 2: tracking"))
         base, index = vp.render(
             src, out, rows, pts, fps, W, H,
             subject, calib, MAX_SECS,
+            style=opts["style"],
+            hands_all=hands,
+            asker=opts["asker"],
+            segs=segs, qs=qs,
             tick=lambda f: bar.progress(
                 f, "Pass 2 of 2: drawing"))
     except Exception as e:
@@ -122,6 +184,7 @@ def run(src, subject, calib, target):
         "base": base, "index": index,
         "calib": calib, "fps": fps,
         "mask": mc.summary(rows, fps),
+        "segs": segs,
     }
 
 
@@ -153,7 +216,8 @@ def show_result(res):
     show_mask(res)
 
     keys = ["blink_rate", "gaze_off",
-            "lip_press", "smile", "head_move"]
+            "lip_press", "smile", "head_move",
+            "hand_speed"]
     pick = st.multiselect(
         "Signals to chart", keys,
         default=["blink_rate"])

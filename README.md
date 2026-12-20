@@ -18,7 +18,19 @@ rates each sign by how well research backs it.
 
 ### Face
 Upload a clip (up to 90 s), pick which face to
-track, and get back an MP4 with an overlay:
+track, and get back an MP4. Two looks:
+
+- **Clean panels** (default): question bar on
+  top, video on the left, zoomed eye and lip
+  boxes with live lines, hand tracking and
+  hand motion, captions, and an audio
+  waveform timeline. Captions come from
+  speech-to-text (faster-whisper) or an
+  .srt/.vtt file; questions come from the
+  captions or a list you type.
+- **Neon HUD**: glowing mesh and gauges.
+
+Both show:
 
 - 478-point face mesh, iris rings, face lock
 - Blink rate, gaze, head turn and tilt
@@ -87,6 +99,10 @@ lie).
 | `facemodel.py` | MediaPipe face tracker |
 | `facesignals.py` | Face scores to signals |
 | `maskcheck.py` | Mask check |
+| `handmodel.py`, `handsignals.py` | Hands |
+| `captions.py` | Captions + questions |
+| `waveform.py` | Audio waveform |
+| `hudclean.py` | Clean panels look |
 | `videoproc.py` | Two-pass video processing |
 | `hud.py`, `hudparts.py`, `hudtext.py` | The overlay |
 
